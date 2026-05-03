@@ -1,0 +1,27 @@
+import sqlite3
+
+def init_db():
+    conn = sqlite3.connect('database.db')
+    cursor = conn.cursor()
+    
+    cursor.execute('''
+    CREATE TABLE IF NOT EXISTS User_Lifestyle_Data (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        sleep_hours FLOAT,
+        screen_time FLOAT,
+        physical_activity FLOAT,
+        work_hours FLOAT,
+        diet_quality INTEGER,
+        social_interaction INTEGER,
+        water_intake FLOAT,
+        age INTEGER,
+        stress_prediction VARCHAR(50)
+    )
+    ''')
+    
+    conn.commit()
+    conn.close()
+    print("Database initialized successfully.")
+
+if __name__ == '__main__':
+    init_db()

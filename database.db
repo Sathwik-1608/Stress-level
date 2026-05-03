@@ -1,0 +1,83 @@
+from flask import Flask, request, jsonify, render_template
+import pickle
+import sqlite3
+import os
+
+app = Flask(__name__)
+
+# Load the model
+try:
+    model = pickle.load(open('stress_model.pkl', 'rb'))
+except FileNotFoundError:
+    print("Warning: stress_model.pkl not found. Predictions will fail. Please run train_dummy_model.py")
+    model = None
+
+def insert_data(data, prediction_label):
+    conn = sqlite3.connect('database.db')
+    cursor = conn.cursor()
+    cursor.execute('''
+        INSERT INTO User_Lifestyle_Data 
+        (sleep_hours, screen_time, physical_activity, work_hours, diet_quality, social_interaction, water_intake, age, stress_prediction)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ''', (
+        data.get('sleep_hours'),
+        data.get('screen_time'),
+        data.get('physical_activity'),
+        data.get('work_hours'),
+        data.get('diet_quality'),
+        data.get('social_interaction'),
+        data.get('water_intake'),
+        data.get('age'),
+        prediction_label
+    ))
+    conn.commit()
+    conn.close()
+
+@app.route('/')
+def home():
+    return render_template('index.html')
+
+@app.route('/predict', methods=['POST'])
+def predict():
+    if model is None:
+        return jsonify({'error': 'Model not loaded.'}), 500
+        
+    try:
+        data = request.json
+        # Convert inputs to expected numerical format (float)
+        features = [
+            float(data['sleep_hours']),
+            float(data['screen_time']),
+            float(data['physical_activity']),
+            float(data['work_hours']),
+            float(data['diet_quality']),
+            float(data['social_interaction']),
+            float(data['water_intake']),
+            float(data['age'])
+        ]
+        
+        prediction = model.predict([features])
+        pred_value = int(prediction[0])
+        
+        # Map numerical prediction to label
+        if pred_value == 0:
+            stress_label = "Low Stress"
+        elif pred_value == 1:
+            stress_label = "Medium Stress"
+        else:
+            stress_label = "High Stress"
+            
+        # Store in database
+        insert_data(data, stress_label)
+            
+        return jsonify({'Stress Level': stress_label})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 400
+
+if __name__ == '__main__':
+    # Initialize DB if not exists
+    if not os.path.exists('database.db'):
+        import init_db
+        init_db.init_db()
+        
+    app.run(debug=True, port=5000)
